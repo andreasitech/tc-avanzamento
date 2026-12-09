@@ -1,0 +1,9 @@
+{
+  "title": "Avanzamento lavori",
+  "description": "Avanzamento reale dai rapportini di cantiere confrontato con il cronoprogramma",
+  "icon": "https://andreasitech.github.io/tc-avanzamento/icon.svg",
+  "url": "https://andreasitech.github.io/tc-avanzamento/index.html",
+  "infoUrl": "https://andreasitech.github.io/tc-avanzamento/",
+  "extensionType": ["project"],
+  "enabled": true
+}

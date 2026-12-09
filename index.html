@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Avanzamento lavori</title>
+  </head>
+  <body>
+    <div id="update-bar" class="update-bar" hidden>
+      È disponibile una versione nuova dell'estensione. <button id="update-now" type="button">Aggiorna ora</button>
+    </div>
+
+    <header class="top">
+      <div>
+        <h1 id="project-name">Avanzamento lavori</h1>
+        <p id="status" class="muted">Connessione a Trimble Connect…</p>
+      </div>
+      <div class="controls">
+        <label>Cronoprogramma <select id="plan-select"></select></label>
+        <button id="export" type="button" class="secondary">Giornale in Excel</button>
+        <button id="refresh" type="button">Aggiorna</button>
+      </div>
+    </header>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="grid">
+      <article class="card wide">
+        <h2>Gantt previsto e reale</h2>
+        <div class="legend">
+          <span><i class="sw plan"></i>Previsto</span>
+          <span><i class="sw done"></i>Completata</span>
+          <span><i class="sw doing"></i>Eseguito</span>
+          <span><i class="sw future"></i>Da fare (previsione)</span>
+          <span><i class="sw late"></i>Non iniziata, in ritardo</span>
+          <span><i class="sw today"></i>Oggi</span>
+        </div>
+        <div class="gantt-wrap" id="gantt"></div>
+      </article>
+
+      <article class="card wide">
+        <h2>Curva di avanzamento <span class="hint">pesata sulla durata delle attività</span></h2>
+        <div class="chart"><canvas id="chart-curve"></canvas></div>
+      </article>
+
+      <article class="card wide">
+        <h2>Attività in ritardo</h2>
+        <table id="late"><thead><tr><th>Attività</th><th>Stato</th><th>Eseguito</th><th>Fine prevista dal piano</th><th>Fine prevista ora</th><th>Ritardo</th></tr></thead><tbody></tbody></table>
+      </article>
+
+      <article class="card">
+        <h2>Produttività reali <span class="hint">per giorno lavorato</span></h2>
+        <table id="prod"><thead><tr><th>Lavorazione</th><th>Prevista</th><th>Reale</th><th>Scarto</th></tr></thead><tbody></tbody></table>
+        <p class="muted small">La produttività prevista è quella usata nel cronoprogramma (quantità ÷ durata). Usa quella reale per aggiornare il cronoprogramma.</p>
+      </article>
+
+      <article class="card">
+        <h2>Presenze per impresa</h2>
+        <table id="crews"><thead><tr><th>Impresa</th><th>Giorni</th><th>Giornate uomo</th><th>Ore</th></tr></thead><tbody></tbody></table>
+      </article>
+
+      <article class="card">
+        <h2>Persone in cantiere</h2>
+        <div class="chart small-chart"><canvas id="chart-people"></canvas></div>
+      </article>
+
+      <article class="card">
+        <h2>Ore perse per causa</h2>
+        <div class="chart small-chart"><canvas id="chart-lost"></canvas></div>
+        <p class="muted small" id="lost-note"></p>
+      </article>
+
+      <article class="card wide">
+        <h2>Calendario dei rapportini</h2>
+        <div class="legend">
+          <span><i class="sw cal-approvato"></i>Approvato</span>
+          <span><i class="sw cal-inviato"></i>Inviato</span>
+          <span><i class="sw cal-bozza"></i>Bozza</span>
+          <span><i class="sw cal-mancante"></i>Mancante</span>
+        </div>
+        <div id="calendar" class="calendar"></div>
+      </article>
+
+      <article class="card wide" id="outside-card" hidden>
+        <h2>Lavorazioni fuori programma</h2>
+        <table id="outside"><thead><tr><th>Data</th><th>Lavorazione</th><th>Quantità</th></tr></thead><tbody></tbody></table>
+      </article>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "tc-avanzamento",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Estensione di progetto Trimble Connect: avanzamento reale dai rapportini confrontato con il cronoprogramma",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "chart.js": "^4.6.3",
+    "exceljs": "^4.4.0",
+    "trimble-connect-workspace-api": "^0.3.40"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2"
+  }
+}
