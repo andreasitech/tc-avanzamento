@@ -1,0 +1,9 @@
+{
+  "title": "Macchine",
+  "description": "Macchine e dispositivi WorksManager del cantiere: ultima posizione, trasmissioni, design in uso e versioni",
+  "icon": "https://andreasitech.github.io/tc-avanzamento/icon-macchine.svg",
+  "url": "https://andreasitech.github.io/tc-avanzamento/macchine/index.html",
+  "infoUrl": "https://andreasitech.github.io/tc-avanzamento/",
+  "extensionType": ["project"],
+  "enabled": true
+}

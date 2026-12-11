@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Macchine in cantiere</title>
+  </head>
+  <body>
+    <div id="update-bar" class="update-bar" hidden>
+      È disponibile una versione nuova dell'estensione. <button id="update-now" type="button">Aggiorna ora</button>
+    </div>
+
+    <header class="top">
+      <div>
+        <h1 id="title">Macchine in cantiere</h1>
+        <p id="status" class="muted">Avvio…</p>
+      </div>
+      <div class="controls">
+        <span id="link-info" class="muted small"></span>
+        <button id="change-link" type="button" class="secondary" hidden>Cambia progetto WorksManager</button>
+        <button id="login" type="button" class="secondary" hidden>Accedi a WorksManager</button>
+        <button id="refresh" type="button">Aggiorna</button>
+      </div>
+    </header>
+
+    <section class="card notice" id="demo-notice" hidden></section>
+
+    <section class="card" id="setup" hidden>
+      <h2>Collega il progetto WorksManager</h2>
+      <p class="muted small">Scegli il progetto WorksManager che corrisponde a questo cantiere. Il collegamento si salva nel progetto Trimble Connect (cartella «Macchine») e vale per tutto il team e per l'app dei rapportini.</p>
+      <div class="setup-row">
+        <select id="wm-projects"></select>
+        <button id="save-link" type="button">Collega</button>
+      </div>
+    </section>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="grid">
+      <article class="card wide">
+        <h2>Ultima posizione trasmessa <span class="hint" id="map-hint"></span></h2>
+        <div id="map" class="map"></div>
+        <div class="legend">
+          <span><i class="pin fresh"></i>Ultima ora</span>
+          <span><i class="pin today"></i>Oggi</span>
+          <span><i class="pin old"></i>Prima di oggi</span>
+        </div>
+      </article>
+
+      <article class="card wide" id="design-card">
+        <h2>Design in uso</h2>
+        <div id="designs"></div>
+      </article>
+
+      <article class="card wide">
+        <h2>Dispositivi del progetto</h2>
+        <table id="devices">
+          <thead><tr><th>Dispositivo</th><th>Tipo</th><th>Ultima trasmissione</th><th>Design</th><th>Posizione</th><th>Correzione</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="muted small">L'API di WorksManager fornisce solo l'ultima posizione trasmessa da ogni dispositivo: non lo storico dei percorsi né le ore di lavoro.</p>
+      </article>
+    </section>
+
+    <script type="module" src="/src/macchine/main.ts"></script>
+  </body>
+</html>

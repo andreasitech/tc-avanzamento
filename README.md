@@ -36,3 +36,25 @@ npm install
 npm run dev
 npm run build
 ```
+
+---
+
+# Macchine (dati WorksManager)
+
+Seconda estensione di progetto in questo repository: `https://andreasitech.github.io/tc-avanzamento/macchine/manifest.json`.
+
+Usa l'API **Trimble Civil Site Management** (BETA, su invito, serve WorksManager Pro), base `https://cloud.api.trimble.com/site-management/v1`, scope `site-management`:
+
+- collegamento del cantiere Trimble Connect a un progetto WorksManager, salvato nel progetto in `Macchine/Collegamento WorksManager.json` (lo leggono anche i rapportini)
+- mappa con l'ultima posizione trasmessa da ogni dispositivo (OpenStreetMap)
+- stato delle trasmissioni: ultima ora, oggi, senza segnale da più di un giorno
+- design assegnati a ogni dispositivo e **controllo delle versioni**: segnala quando lo stesso design è caricato in versioni diverse
+- aggiornamento automatico ogni 2 minuti
+
+Limiti dell'API: solo l'ultima posizione (niente storico), niente ore macchina né dati di produzione.
+
+## Accesso
+
+App separata nella Developer Console (End-User App, prodotto *Civil Site Management*): ogni app può avere un solo prodotto API. Client ID in `src/sm/auth.ts` (`SM_CLIENT_ID`, vuoto = dati di esempio). Redirect URI: `https://andreasitech.github.io/tc-avanzamento/worksmanager-callback.html`, unica per l'estensione (accesso in popup) e per l'app dei rapportini (accesso con redirect). Il token vale per tutte le app su andreasitech.github.io.
+
+Codice: `macchine/`, `src/macchine/`, `src/sm/` (copiato anche in tc-rapportini).
