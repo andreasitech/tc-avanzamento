@@ -46,12 +46,13 @@ Seconda estensione di progetto in questo repository: `https://andreasitech.githu
 Usa l'API **Trimble Civil Site Management** (BETA, su invito, serve WorksManager Pro), base `https://cloud.api.trimble.com/site-management/v1`, scope `site-management`:
 
 - collegamento del cantiere Trimble Connect a un progetto WorksManager, salvato nel progetto in `Macchine/Collegamento WorksManager.json` (lo leggono anche i rapportini)
-- mappa con l'ultima posizione trasmessa da ogni dispositivo (OpenStreetMap)
-- stato delle trasmissioni: ultima ora, oggi, senza segnale da più di un giorno
-- design assegnati a ogni dispositivo e **controllo delle versioni**: segnala quando lo stesso design è caricato in versioni diverse
-- aggiornamento automatico ogni 2 minuti
+- scheda **Macchine**: nome, tipo, marca e modello, operatore, attrezzatura, ultima trasmissione, GNSS (correzione, antenna, segnale radio), mappa con l'ultima posizione (OpenStreetMap; nascosta se l'API non restituisce lat/lon); aggiornamento ogni 2 minuti
+- scheda **Design**: design del progetto con versione ufficiale, commento, autore e data dell'ultima modifica; per ogni macchina la versione caricata, in rosso quelle da aggiornare
+- scheda **Produzione**: periodo (oggi, ieri, 7/30 giorni, date libere); report di WorksManager su numero di passate, compattazione CMV e MDP (% sotto/a/sopra l'obiettivo, area coperta) e scavo/riporto rispetto a una superficie di progetto in 7 fasce; esportazioni (passate CSV, superficie, VETA) da scaricare o salvare in `Macchine/Esportazioni`
 
-Limiti dell'API: solo l'ultima posizione (niente storico), niente ore macchina né dati di produzione.
+Report ed export sono asincroni: POST, poi il link `location` risponde 202 (Retry-After) finché il risultato non è pronto. Le chiamate su design, superfici, report ed export usano il GUID del progetto (ultima parte del TRN). Riferimento: `https://developer.trimble.com/docs/civil-site-management/openapi/v1.yaml`.
+
+Limiti dell'API: solo l'ultima posizione (niente storico), niente ore motore.
 
 ## Accesso
 

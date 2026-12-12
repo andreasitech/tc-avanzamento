@@ -26,6 +26,8 @@ export interface ProjectFiles {
   projectName: string;
   readLink(): Promise<WmLink | null>;
   writeLink(l: WmLink): Promise<void>;
+  /** Salva un file in Macchine/<sottocartella> (es. le esportazioni di WorksManager) */
+  saveFile(sub: string, name: string, blob: Blob): Promise<void>;
 }
 
 export async function connectProject(): Promise<ProjectFiles> {
@@ -74,6 +76,15 @@ export async function connectProject(): Promise<ProjectFiles> {
       const { url } = await req<{ url: string }>(`/files/fs/${files[0].id}/downloadurl`);
       const data = await (await fetch(url)).json();
       return data?.app === "tc-macchine" && data.wmProjectId ? (data as WmLink) : null;
+    },
+    async saveFile(sub, name, blob) {
+      const base = (await folder(true))!;
+      const found = (await items(base)).find((i) => i.type === "FOLDER" && i.name === sub);
+      const parentId = found?.id ?? (await req<Item>("/folders", "POST", { name: sub, parentId: base })).id;
+      const init = await req<{ uploadId: string; uploadURL: string }>("/files/fs/initiate", "POST", { parentId, parentType: "FOLDER", name });
+      const put = await fetch(init.uploadURL, { method: "PUT", body: blob });
+      if (!put.ok) throw new Error(`caricamento → ${put.status}`);
+      await req("/files/fs/commit", "POST", { uploadId: init.uploadId });
     },
     async writeLink(l) {
       const parentId = (await folder(true))!;

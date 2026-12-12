@@ -34,37 +34,93 @@
       </div>
     </section>
 
-    <section class="kpis" id="kpis"></section>
+    <nav class="tabs" role="tablist" id="tabs" hidden>
+      <button type="button" role="tab" data-tab="machines" aria-selected="true">Macchine</button>
+      <button type="button" role="tab" data-tab="designs">Design</button>
+      <button type="button" role="tab" data-tab="production">Produzione</button>
+    </nav>
 
-    <section class="grid">
-      <article class="card wide notice" id="no-map" hidden>
-        <strong>Posizioni non disponibili.</strong> WorksManager risponde con l'ora dell'ultima trasmissione ma senza latitudine e longitudine, quindi la mappa non si può disegnare. Le guide dell'API prevedono le coordinate: potrebbe trattarsi di un permesso da richiedere a Trimble per questo account.
-      </article>
+    <!-- macchine -->
+    <div class="tab" id="tab-machines" hidden>
+      <section class="kpis" id="kpis"></section>
+      <section class="grid">
+        <article class="card wide notice" id="no-map" hidden>
+          <strong>Posizioni non disponibili.</strong> WorksManager risponde con l'ora dell'ultima trasmissione ma senza latitudine e longitudine, quindi la mappa non si può disegnare. Secondo la specifica dell'API le coordinate dovrebbero esserci sempre: conviene segnalarlo a Trimble.
+        </article>
+        <article class="card wide" id="map-card">
+          <h2>Ultima posizione trasmessa <span class="hint" id="map-hint"></span></h2>
+          <div id="map" class="map"></div>
+          <div class="legend">
+            <span><i class="pin fresh"></i>Ultima ora</span>
+            <span><i class="pin today"></i>Oggi</span>
+            <span><i class="pin old"></i>Prima di oggi</span>
+          </div>
+        </article>
+        <article class="card wide">
+          <h2>Macchine e dispositivi del progetto</h2>
+          <div class="table-wrap">
+            <table id="devices">
+              <thead><tr><th>Macchina</th><th>Tipo</th><th>Operatore / attrezzatura</th><th>Ultima trasmissione</th><th>Design</th><th>GNSS</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="muted small">L'API di WorksManager fornisce l'ultima trasmissione di ogni dispositivo: non lo storico dei percorsi né le ore motore.</p>
+        </article>
+      </section>
+    </div>
 
-      <article class="card wide" id="map-card">
-        <h2>Ultima posizione trasmessa <span class="hint" id="map-hint"></span></h2>
-        <div id="map" class="map"></div>
-        <div class="legend">
-          <span><i class="pin fresh"></i>Ultima ora</span>
-          <span><i class="pin today"></i>Oggi</span>
-          <span><i class="pin old"></i>Prima di oggi</span>
-        </div>
-      </article>
-
-      <article class="card wide" id="design-card">
-        <h2>Design in uso</h2>
+    <!-- design -->
+    <div class="tab" id="tab-designs" hidden>
+      <section class="card">
+        <h2>Design del progetto e versioni in uso sulle macchine</h2>
+        <p class="muted small" id="designs-note"></p>
         <div id="designs"></div>
-      </article>
+      </section>
+    </div>
 
-      <article class="card wide">
-        <h2>Dispositivi del progetto</h2>
-        <table id="devices">
-          <thead><tr><th>Dispositivo</th><th>Tipo</th><th>Ultima trasmissione</th><th>Design</th><th>Posizione</th><th>Correzione</th></tr></thead>
-          <tbody></tbody>
-        </table>
-        <p class="muted small">L'API di WorksManager fornisce solo l'ultima trasmissione di ogni dispositivo: non lo storico né le ore di lavoro.</p>
-      </article>
-    </section>
+    <!-- produzione -->
+    <div class="tab" id="tab-production" hidden>
+      <section class="card">
+        <h2>Periodo</h2>
+        <div class="period">
+          <button type="button" class="chip" data-period="today">Oggi</button>
+          <button type="button" class="chip" data-period="yesterday">Ieri</button>
+          <button type="button" class="chip on" data-period="7">Ultimi 7 giorni</button>
+          <button type="button" class="chip" data-period="30">Ultimi 30 giorni</button>
+          <button type="button" class="chip" data-period="all">Tutto</button>
+          <label>dal <input type="date" id="p-start" /></label>
+          <label>al <input type="date" id="p-end" /></label>
+        </div>
+      </section>
+
+      <section class="grid">
+        <article class="card wide">
+          <h2>Report di produzione</h2>
+          <p class="muted small">Calcolati da WorksManager sui dati delle macchine del periodo. Ogni report richiede da qualche secondo a un minuto.</p>
+          <div class="setup-row">
+            <label class="inline">Superficie di progetto per scavo/riporto
+              <select id="surface"></select>
+            </label>
+            <button id="run-reports" type="button">Calcola i report</button>
+          </div>
+          <div id="reports" class="reports"></div>
+        </article>
+
+        <article class="card wide">
+          <h2>Esportazioni</h2>
+          <p class="muted small">File generati da WorksManager per il periodo scelto (coordinate Nord/Est, unità metriche). Restano scaricabili da WorksManager per circa 7 giorni: salvali nel progetto per conservarli.</p>
+          <div class="setup-row">
+            <select id="export-type">
+              <option value="machine-passes">Passate delle macchine (CSV)</option>
+              <option value="surface">Superficie costruita</option>
+              <option value="veta">Dati per VETA</option>
+            </select>
+            <button id="run-export" type="button">Genera</button>
+          </div>
+          <div id="exports" class="exports"></div>
+        </article>
+      </section>
+    </div>
 
     <script type="module" src="/src/macchine/main.ts"></script>
   </body>

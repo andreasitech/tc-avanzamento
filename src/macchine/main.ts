@@ -4,13 +4,19 @@ import "./macchine.css";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { isEmbedded } from "../data";
-import { smConfigured, smLoggedIn, smLoginPopup, smLogout } from "../sm/auth";
-import { deviceKind, deviceLabel, projectStatus, sm, statusLabel, type DeviceStatus, type SmProject } from "../sm/api";
-import { demoProjects, demoStatus } from "../sm/demo";
+import { smConfigured, smLoggedIn, smLoginPopup } from "../sm/auth";
+import {
+  deviceKind, deviceLabel, projectStatus, sm, statusLabel,
+  type CompactionSummary, type CutfillDetails, type DeviceStatus, type ExportType, type PasscountSummary, type ReportType,
+  type SmProject, type SmProjectDesign, type SmSurface,
+} from "../sm/api";
+import { demoExport, demoProjectDesigns, demoProjects, demoReport, demoStatus, demoSurfaces } from "../sm/demo";
+import { designCheck, freshness, isToday, minutesAgo, relTime } from "../sm/status";
 import { connectProject, type ProjectFiles, type WmLink } from "./tcfile";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const nf = (v: number, d = 1) => v.toLocaleString("it-IT", { maximumFractionDigits: d });
 function setStatus(msg: string, error = false) {
   $("status").textContent = `${msg}  ·  versione ${__BUILD__}`;
   $("status").classList.toggle("error", error);
@@ -22,80 +28,55 @@ const demo = (!isEmbedded() || !smConfigured()) && !testLogin;
 let files: ProjectFiles | null = null;
 let link: WmLink | null = null;
 let status: DeviceStatus[] = [];
+let projectDesigns: SmProjectDesign[] = [];
+let surfaces: SmSurface[] = [];
 let map: L.Map | null = null;
 let layer: L.LayerGroup | null = null;
 
-// ---------- tempi ----------
-const minutesAgo = (iso?: string | null) => (iso ? (Date.now() - new Date(iso).getTime()) / 60000 : Infinity);
-const isToday = (iso?: string | null) => !!iso && new Date(iso).toDateString() === new Date().toDateString();
-function freshness(iso?: string | null): "fresh" | "today" | "old" | "none" {
-  if (!iso) return "none";
-  return minutesAgo(iso) <= 60 ? "fresh" : isToday(iso) ? "today" : "old";
-}
-function relTime(iso?: string | null): string {
-  if (!iso) return "mai";
-  const m = minutesAgo(iso);
-  if (m < 1) return "adesso";
-  if (m < 60) return `${Math.round(m)} min fa`;
-  if (isToday(iso)) return `oggi alle ${new Date(iso).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}`;
-  const d = Math.round(m / 1440);
-  return d <= 1 ? `ieri alle ${new Date(iso).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}` : `${d} giorni fa (${new Date(iso).toLocaleDateString("it-IT")})`;
+// ---------- schede ----------
+function openTab(name: string) {
+  document.querySelectorAll<HTMLButtonElement>("#tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  document.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.hidden = t.id !== `tab-${name}`));
+  if (name === "machines") setTimeout(() => map?.invalidateSize(), 50);
 }
 
-// ---------- controllo dei design: stesso design con versioni diverse ----------
-function designCheck(st: DeviceStatus[]) {
-  const byName = new Map<string, Map<string, string[]>>();
-  for (const s of st) for (const d of s.designs) {
-    const v = d.version == null ? "?" : String(d.version);
-    const m = byName.get(d.name) ?? new Map<string, string[]>();
-    m.set(v, [...(m.get(v) ?? []), statusLabel(s)]);
-    byName.set(d.name, m);
-  }
-  return [...byName].map(([name, versions]) => {
-    const vs = [...versions.keys()].sort((a, b) => (Number(b) || 0) - (Number(a) || 0));
-    return { name, latest: vs[0], versions: vs.map((v) => ({ v, devices: versions.get(v)! })), mismatch: vs.length > 1 };
-  }).sort((a, b) => Number(b.mismatch) - Number(a.mismatch) || a.name.localeCompare(b.name, "it"));
-}
-
-// ---------- disegno ----------
-function render() {
-  const st = status;
+// ---------- macchine ----------
+function renderMachines() {
+  const st = [...status].sort((a, b) => minutesAgo(a.coords?.lastReportedAt) - minutesAgo(b.coords?.lastReportedAt));
   const fresh = st.filter((s) => freshness(s.coords?.lastReportedAt) === "fresh").length;
   const today = st.filter((s) => isToday(s.coords?.lastReportedAt)).length;
   const silent = st.filter((s) => minutesAgo(s.coords?.lastReportedAt) > 1440).length;
-  const designs = designCheck(st);
-  const mismatch = designs.filter((d) => d.mismatch);
+  const outdated = designCheck(st, projectDesigns).filter((d) => d.mismatch);
   $("kpis").innerHTML = [
-    ["Dispositivi", String(st.length), `${st.filter((s) => s.device.associatedMachineId).length} su macchine`, ""],
+    ["Dispositivi", String(st.length), `${st.filter((s) => s.machine).length} su macchine`, ""],
     ["Attivi oggi", String(today), `${fresh} nell'ultima ora`, today ? "good" : ""],
     ["Senza segnale da più di un giorno", String(silent), silent ? "da verificare" : "tutti recenti", silent ? "warn" : "good"],
-    ["Design con versioni diverse", String(mismatch.length), mismatch.length ? "qualcuno lavora su una versione vecchia" : "tutti allineati", mismatch.length ? "bad" : "good"],
+    ["Design non aggiornati", String(outdated.length), outdated.length ? "macchine su una versione diversa da quella ufficiale" : "tutte sulla versione ufficiale", outdated.length ? "bad" : "good"],
   ].map(([l, v, s, k]) => `<div class="kpi ${k}"><span class="label">${l}</span><span class="value">${v}</span><span class="sub">${s}</span></div>`).join("");
 
-  // tabella
-  const order = [...st].sort((a, b) => minutesAgo(a.coords?.lastReportedAt) - minutesAgo(b.coords?.lastReportedAt));
-  $("devices").querySelector("tbody")!.innerHTML = order.map((s) => {
+  const official = new Map(projectDesigns.map((d) => [d.id, d.version]));
+  $("devices").querySelector("tbody")!.innerHTML = st.map((s) => {
     const f = freshness(s.coords?.lastReportedAt);
     const c = s.coords;
+    const m = s.machine;
+    const makeModel = [m?.make, m?.model].filter(Boolean).join(" ");
+    const gnss = [c?.correctionSource, c?.antennaType, c?.radioIntegrity != null ? `radio ${c.radioIntegrity}%` : ""].filter(Boolean).join(" · ");
+    const pos = c && Number.isFinite(c.lat) && Number.isFinite(c.lon)
+      ? `<br><span class="muted">${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}${typeof c.ellipsoidalHeight === "number" ? ` · h ${c.ellipsoidalHeight.toFixed(2)} m` : ""}</span>` : "";
     return `<tr data-id="${esc(s.device.id)}" class="clickable">
-      <td><i class="pin ${f}"></i>${esc(statusLabel(s))}${statusLabel(s) !== deviceLabel(s.device) ? `<br><span class="muted small">${esc(deviceLabel(s.device))}</span>` : ""}${s.machine?.type ? `<br><span class="muted small">${esc(s.machine.type)}</span>` : ""}</td>
-      <td>${esc(deviceKind(s.device))}${s.device.appVersion ? ` <span class="muted small">${esc(s.device.appVersion)}</span>` : ""}</td>
+      <td><i class="pin ${f}"></i><strong>${esc(statusLabel(s))}</strong>${statusLabel(s) !== deviceLabel(s.device) ? `<br><span class="muted small">${esc(deviceLabel(s.device))}</span>` : ""}</td>
+      <td>${esc(m?.type ?? deviceKind(s.device))}${makeModel ? `<br><span class="muted small">${esc(makeModel)}</span>` : ""}<br><span class="muted small">${esc(s.device.appName ?? "")} ${esc(s.device.appVersion ?? "")}</span></td>
+      <td>${esc(m?.operator || s.device.operatorName || "–")}${m?.attachment ? `<br><span class="muted small">${esc(m.attachment)}</span>` : ""}</td>
       <td class="${f === "old" || f === "none" ? "warn-text" : ""}">${relTime(c?.lastReportedAt)}</td>
-      <td>${s.designs.map((d) => `${esc(d.name)}${d.version != null ? ` <span class="muted">v${esc(d.version)}</span>` : ""}`).join("<br>") || '<span class="muted">nessuno</span>'}</td>
-      <td class="small">${c && Number.isFinite(c.lat) && Number.isFinite(c.lon) ? `${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}${typeof c.ellipsoidalHeight === "number" ? `<br><span class="muted">h ${c.ellipsoidalHeight.toFixed(2)} m</span>` : ""}` : `<span class="muted">${esc(s.error ?? "posizione non disponibile")}</span>`}</td>
-      <td class="small">${esc(c?.correctionSource ?? "")}</td>
+      <td>${s.designs.map((d) => {
+        const off = official.get(d.id);
+        const old = off != null && d.version != null && String(off) !== String(d.version);
+        return `${esc(d.name)} <span class="${old ? "bad" : "muted"}">v${esc(d.version ?? "?")}${old ? ` (ufficiale v${esc(off)})` : ""}</span>`;
+      }).join("<br>") || '<span class="muted">nessuno</span>'}</td>
+      <td class="small">${esc(gnss || "–")}${pos}</td>
     </tr>`;
   }).join("") || `<tr><td colspan="6" class="muted">Nessun dispositivo assegnato a questo progetto WorksManager.</td></tr>`;
-
-  // design
-  $("designs").innerHTML = designs.length ? designs.map((d) => `
-    <div class="design ${d.mismatch ? "mismatch" : ""}">
-      <strong>${esc(d.name)}</strong>
-      ${d.mismatch ? `<span class="tag bad">versioni diverse</span>` : `<span class="tag good">allineato</span>`}
-      <ul>${d.versions.map((v) => `<li><span class="${v.v === d.latest ? "" : "bad"}">v${esc(v.v)}${v.v === d.latest ? " (più recente)" : ""}</span>: ${v.devices.map(esc).join(", ")}</li>`).join("")}</ul>
-    </div>`).join("") : `<p class="muted">Nessun design assegnato ai dispositivi.</p>`;
-
-  renderMap(order);
+  renderMap(st);
 }
 
 function renderMap(st: DeviceStatus[]) {
@@ -112,22 +93,18 @@ function renderMap(st: DeviceStatus[]) {
   }
   layer!.clearLayers();
   const pts: L.LatLngExpression[] = [];
-  for (const s of st) {
-    const c = s.coords;
-    if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
-    const f = freshness(c.lastReportedAt);
-    const m = L.marker([c.lat, c.lon], {
-      icon: L.divIcon({ className: "", html: `<div class="map-pin ${f}"><span>${esc(statusLabel(s))}</span></div>`, iconSize: [0, 0] }),
+  for (const s of withPos) {
+    const c = s.coords!;
+    L.marker([c.lat, c.lon], {
+      icon: L.divIcon({ className: "", html: `<div class="map-pin ${freshness(c.lastReportedAt)}"><span>${esc(statusLabel(s))}</span></div>`, iconSize: [0, 0] }),
       title: statusLabel(s),
-    });
-    m.bindPopup(`<strong>${esc(statusLabel(s))}</strong><br>${esc(deviceKind(s.device))}<br>Ultima trasmissione: ${relTime(c.lastReportedAt)}` +
-      (s.designs.length ? `<br>Design: ${s.designs.map((d) => `${esc(d.name)} v${esc(d.version ?? "?")}`).join(", ")}` : ""));
-    m.addTo(layer!);
+    }).bindPopup(`<strong>${esc(statusLabel(s))}</strong><br>${esc(s.machine?.type ?? deviceKind(s.device))}<br>Ultima trasmissione: ${relTime(c.lastReportedAt)}` +
+      (s.machine?.operator ? `<br>Operatore: ${esc(s.machine.operator)}` : "") +
+      (s.designs.length ? `<br>Design: ${s.designs.map((d) => `${esc(d.name)} v${esc(d.version ?? "?")}`).join(", ")}` : "")).addTo(layer!);
     pts.push([c.lat, c.lon]);
   }
-  $("map-hint").textContent = pts.length ? `${pts.length} dispositivi sulla mappa` : "nessuna posizione disponibile";
-  if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.25), { maxZoom: 18 });
-  else map.setView([42.5, 12.5], 5);
+  $("map-hint").textContent = `${pts.length} dispositivi sulla mappa`;
+  map.fitBounds(L.latLngBounds(pts).pad(0.25), { maxZoom: 18 });
   setTimeout(() => map?.invalidateSize(), 50);
 }
 
@@ -139,7 +116,136 @@ function zoomTo(id: string) {
   $("map").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-// ---------- flusso ----------
+// ---------- design ----------
+function renderDesigns() {
+  const checks = designCheck(status, projectDesigns);
+  $("designs-note").textContent = projectDesigns.length
+    ? "Versione ufficiale = ultima versione del design nel progetto WorksManager. In rosso le macchine che lavorano su una versione diversa."
+    : "Il progetto WorksManager non ha restituito l'elenco dei design: la versione di riferimento è la più alta caricata sulle macchine.";
+  $("designs").innerHTML = checks.length ? checks.map((d) => `
+    <div class="design ${d.mismatch ? "mismatch" : ""}">
+      <div class="design-head">
+        <strong>${esc(d.name)}</strong>
+        <span class="tag ${d.mismatch ? "bad" : d.devices.length ? "good" : ""}">${d.mismatch ? "macchine da aggiornare" : d.devices.length ? "allineato" : "non caricato su nessuna macchina"}</span>
+        <span class="muted small">versione ${d.officialFromProject ? "ufficiale" : "più alta in uso"}: <strong>v${esc(d.official)}</strong>${d.status && d.status !== "ACTIVE" ? ` · ${esc(d.status.toLowerCase())}` : ""}</span>
+      </div>
+      ${d.versionComment || d.lastModifiedAt ? `<p class="muted small">${d.versionComment ? `«${esc(d.versionComment)}»` : ""}${d.lastModifiedAt ? ` · modificato ${relTime(d.lastModifiedAt)}${d.lastModifiedBy ? ` da ${esc(d.lastModifiedBy)}` : ""}` : ""}</p>` : ""}
+      ${d.devices.length ? `<ul>${d.devices.map((x) => `<li class="${x.outdated ? "bad" : ""}">${esc(x.label)}: v${esc(x.v)}${x.outdated ? ` → da aggiornare a v${esc(d.official)}` : ""}</li>`).join("")}</ul>` : ""}
+    </div>`).join("") : `<p class="muted">Nessun design nel progetto.</p>`;
+}
+
+// ---------- produzione ----------
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function setPeriod(p: string) {
+  const today = new Date();
+  const from = new Date(today);
+  if (p === "yesterday") { from.setDate(from.getDate() - 1); today.setDate(today.getDate() - 1); }
+  else if (p === "7") from.setDate(from.getDate() - 6);
+  else if (p === "30") from.setDate(from.getDate() - 29);
+  $<HTMLInputElement>("p-start").value = p === "all" ? "" : iso(from);
+  $<HTMLInputElement>("p-end").value = p === "all" ? "" : iso(today);
+  document.querySelectorAll<HTMLButtonElement>("[data-period]").forEach((b) => b.classList.toggle("on", b.dataset.period === p));
+}
+/** Periodo in ISO per l'API: dall'inizio del primo giorno alla fine dell'ultimo (ora locale) */
+function period() {
+  const s = $<HTMLInputElement>("p-start").value, e = $<HTMLInputElement>("p-end").value;
+  return {
+    start: s ? new Date(`${s}T00:00:00`).toISOString() : undefined,
+    end: e ? new Date(`${e}T23:59:59`).toISOString() : undefined,
+    label: s || e ? `${s ? new Date(`${s}T12:00:00`).toLocaleDateString("it-IT") : "inizio"} – ${e ? new Date(`${e}T12:00:00`).toLocaleDateString("it-IT") : "oggi"}` : "tutto il periodo",
+  };
+}
+
+function renderSurfaces() {
+  const design = surfaces.filter((s) => !s.type || /DESIGN/i.test(s.type));
+  $("surface").innerHTML = `<option value="">— nessuna (salta scavo/riporto) —</option>` +
+    design.map((s) => `<option value="${esc(s.id)}">${esc(s.fileName ?? s.id)}</option>`).join("");
+}
+
+const bar = (less: number, eq: number, more: number) => `
+  <div class="stack" title="sotto ${nf(less)}% · a target ${nf(eq)}% · sopra ${nf(more)}%">
+    <i class="less" style="width:${less}%"></i><i class="eq" style="width:${eq}%"></i><i class="more" style="width:${more}%"></i>
+  </div>
+  <div class="stack-legend"><span><i class="less"></i>sotto ${nf(less)}%</span><span><i class="eq"></i>a target ${nf(eq)}%</span><span><i class="more"></i>sopra ${nf(more)}%</span></div>`;
+
+const CUT_BANDS = ["≥ 20 cm di scavo", "10–20 cm di scavo", "5–10 cm di scavo", "in quota (±5 cm)", "5–10 cm di riporto", "10–20 cm di riporto", "≥ 20 cm di riporto"];
+
+function reportCard(type: ReportType, data: PasscountSummary | CompactionSummary | CutfillDetails | null | Error | "wait", waitS = 0): string {
+  const title = { passcountSummary: "Numero di passate", mdpSummary: "Compattazione MDP", cmvSummary: "Compattazione CMV", cutfillDetails: "Scavo e riporto rispetto al progetto" }[type];
+  let body = "";
+  if (data === "wait") body = `<p class="muted">Calcolo in corso${waitS ? ` (${waitS} s)` : ""}…</p>`;
+  else if (data instanceof Error) body = `<p class="error">${esc(data.message)}</p>`;
+  else if (!data) body = `<p class="muted">Nessun dato per il periodo${type === "mdpSummary" || type === "cmvSummary" ? " (serve un rullo con il sensore di compattazione)" : ""}.</p>`;
+  else if (type === "passcountSummary") {
+    const d = data as PasscountSummary;
+    const t = d.passCountTarget;
+    body = `<p><strong>${nf(d.totalAreaCoveredSqMeters, 0)} m²</strong> coperti · obiettivo ${t.minPassCountMachineTarget === t.maxPassCountMachineTarget ? t.minPassCountMachineTarget : `${t.minPassCountMachineTarget}–${t.maxPassCountMachineTarget}`} passate${t.targetVaries ? " (variabile)" : ""}</p>` + bar(d.percentLessThanTarget, d.percentEqualsTarget, d.percentGreaterThanTarget);
+  } else if (type === "cutfillDetails") {
+    const p = (data as CutfillDetails).percents;
+    const max = Math.max(1, ...p);
+    body = `<div class="cutfill">${CUT_BANDS.map((b, i) => `<div class="cf-row"><span>${b}</span><i class="cf-${i}" style="width:${((p[i] ?? 0) / max) * 100}%"></i><b>${nf(p[i] ?? 0)}%</b></div>`).join("")}</div>`;
+  } else {
+    const d = data as CompactionSummary;
+    body = `<p><strong>${nf(d.totalAreaCoveredSqMeters, 0)} m²</strong> coperti · valori tra ${nf(d.minPercent)}% e ${nf(d.maxPercent)}% dell'obiettivo</p>` + bar(d.percentLessThanTarget, d.percentEqualsTarget, d.percentGreaterThanTarget);
+  }
+  return `<div class="report" data-type="${type}"><h3>${title}</h3>${body}</div>`;
+}
+
+async function runReports() {
+  if (!link) return;
+  const p = period();
+  const surfaceId = $<HTMLSelectElement>("surface").value || undefined;
+  const types: ReportType[] = ["passcountSummary", "cmvSummary", "mdpSummary", ...(surfaceId ? ["cutfillDetails" as ReportType] : [])];
+  const box = $("reports");
+  box.innerHTML = `<p class="muted small">Periodo: ${esc(p.label)}</p>` + types.map((t) => reportCard(t, "wait")).join("");
+  const btn = $<HTMLButtonElement>("run-reports");
+  btn.disabled = true;
+  await Promise.all(types.map(async (t) => {
+    const slot = () => box.querySelector<HTMLElement>(`.report[data-type="${t}"]`)!;
+    try {
+      const data = demo ? await demoReport(t)
+        : await sm.report(link!.wmProjectId, t, { start: p.start, end: p.end, surfaceId: t === "cutfillDetails" ? surfaceId : undefined },
+          (s) => { slot().outerHTML = reportCard(t, "wait", s); });
+      slot().outerHTML = reportCard(t, data);
+    } catch (e) {
+      console.error("[macchine] report", t, e);
+      slot().outerHTML = reportCard(t, e as Error);
+    }
+  }));
+  btn.disabled = false;
+}
+
+async function runExport() {
+  if (!link) return;
+  const p = period();
+  const type = $<HTMLSelectElement>("export-type").value as ExportType;
+  const label = $<HTMLSelectElement>("export-type").selectedOptions[0].textContent ?? type;
+  const row = document.createElement("div");
+  row.className = "export-row";
+  row.innerHTML = `<span><strong>${esc(label)}</strong> · ${esc(p.label)}</span><span class="muted">Generazione in corso…</span>`;
+  $("exports").prepend(row);
+  try {
+    const { blob, name } = demo ? await demoExport(type)
+      : await sm.exportFile(link.wmProjectId, type, { start: p.start, end: p.end }, (s) => { row.lastElementChild!.textContent = `Generazione in corso (${s} s)…`; });
+    const fileName = `${type} ${$<HTMLInputElement>("p-start").value || "inizio"}_${$<HTMLInputElement>("p-end").value || "oggi"} – ${name}`;
+    const url = URL.createObjectURL(blob);
+    const size = blob.size >= 1024 * 1024 ? `${nf(blob.size / 1024 / 1024, 1)} MB` : `${nf(Math.max(1, blob.size / 1024), 0)} KB`;
+    row.lastElementChild!.innerHTML = `${size} · <a href="${url}" download="${esc(fileName)}">Scarica</a>` +
+      (files ? ` · <button type="button" class="link" data-save>Salva nel progetto</button>` : "");
+    row.querySelector("[data-save]")?.addEventListener("click", async (e) => {
+      const b = e.target as HTMLButtonElement;
+      b.disabled = true;
+      b.textContent = "Salvataggio…";
+      try { await files!.saveFile("Esportazioni", fileName, blob); b.outerHTML = `<span class="good">salvato in Macchine/Esportazioni</span>`; }
+      catch (err) { b.disabled = false; b.textContent = "Salva nel progetto"; setStatus(`Salvataggio non riuscito: ${(err as Error).message}`, true); }
+    });
+  } catch (e) {
+    console.error("[macchine] export", e);
+    row.lastElementChild!.innerHTML = `<span class="error">${esc((e as Error).message)}</span>`;
+  }
+}
+
+// ---------- caricamento ----------
 async function showSetup() {
   $("setup").hidden = false;
   setStatus("Scegli il progetto WorksManager da collegare a questo cantiere.");
@@ -158,7 +264,7 @@ async function showSetup() {
         else try { localStorage.setItem("tc-macchine-demo-link", JSON.stringify(l)); } catch { /* ignora */ }
         link = l;
         $("setup").hidden = true;
-        await refresh();
+        await refresh(true);
       } catch (e) { setStatus(`Collegamento non salvato: ${(e as Error).message}`, true); }
     };
   } catch (e) { handleError(e); }
@@ -169,14 +275,32 @@ function showLink() {
   $("change-link").hidden = !link;
 }
 
-async function refresh() {
+async function refresh(full = false) {
   showLink();
   if (!link) return showSetup();
-  setStatus("Lettura dei dispositivi…");
+  setStatus("Lettura delle macchine…");
   try {
-    status = demo ? demoStatus() : await projectStatus(link.wmProjectId, (d, t) => setStatus(`Lettura dei dispositivi… ${d} di ${t}`));
-    render();
-    setStatus(`${status.length} dispositivi · aggiornato alle ${new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}${demo ? " · dati di esempio" : ""}`);
+    if (demo) {
+      status = demoStatus();
+      projectDesigns = demoProjectDesigns();
+      if (full || !surfaces.length) surfaces = demoSurfaces();
+    } else {
+      const [st, des, srf] = await Promise.all([
+        projectStatus(link.wmProjectId, (d, t) => setStatus(`Lettura delle macchine… ${d} di ${t}`)),
+        sm.projectDesigns(link.wmProjectId).catch((e) => { console.warn("[macchine] design", e); return [] as SmProjectDesign[]; }),
+        full || !surfaces.length ? sm.surfaces(link.wmProjectId).catch((e) => { console.warn("[macchine] superfici", e); return [] as SmSurface[]; }) : Promise.resolve(surfaces),
+      ]);
+      status = st;
+      projectDesigns = des;
+      surfaces = srf;
+      if (des[0]) console.info("[macchine] esempio di design del progetto", JSON.stringify(des[0]));
+    }
+    $("tabs").hidden = false;
+    if (document.querySelectorAll(".tab:not([hidden])").length === 0) openTab("machines");
+    renderMachines();
+    renderDesigns();
+    renderSurfaces();
+    setStatus(`${status.length} dispositivi · ${projectDesigns.length} design · aggiornato alle ${new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}${demo ? " · dati di esempio" : ""}`);
   } catch (e) { handleError(e); }
 }
 
@@ -201,21 +325,26 @@ async function checkForUpdate() {
 }
 
 async function start() {
-  $("refresh").onclick = () => refresh();
+  $("refresh").onclick = () => refresh(true);
   $("change-link").onclick = () => showSetup();
   $("login").onclick = async () => {
     try {
       await smLoginPopup();
       $("login").hidden = true;
       setStatus("Accesso a WorksManager riuscito.");
-      await (link ? refresh() : showSetup());
-    }
-    catch (e) { setStatus(`Accesso non riuscito: ${(e as Error).message}`, true); }
+      await (link ? refresh(true) : showSetup());
+    } catch (e) { setStatus(`Accesso non riuscito: ${(e as Error).message}`, true); }
   };
+  document.querySelectorAll<HTMLButtonElement>("#tabs button").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab!)));
   $("devices").addEventListener("click", (e) => {
     const id = (e.target as HTMLElement).closest<HTMLElement>("tr[data-id]")?.dataset.id;
     if (id) zoomTo(id);
   });
+  document.querySelectorAll<HTMLButtonElement>("[data-period]").forEach((b) => b.addEventListener("click", () => setPeriod(b.dataset.period!)));
+  ["p-start", "p-end"].forEach((id) => $(id).addEventListener("change", () => document.querySelectorAll("[data-period]").forEach((b) => b.classList.remove("on"))));
+  setPeriod("7");
+  $("run-reports").onclick = () => runReports();
+  $("run-export").onclick = () => runExport();
   checkForUpdate();
   setInterval(checkForUpdate, 5 * 60 * 1000);
 
@@ -240,9 +369,9 @@ async function start() {
     setStatus("Accedi a WorksManager con il tuo Trimble ID per vedere le macchine.");
     return;
   }
-  await refresh();
-  setInterval(() => { if (link && (demo || smLoggedIn())) refresh(); }, 2 * 60 * 1000);
-  void smLogout; // disponibile per un futuro pulsante "Esci"
+  await refresh(true);
+  // le macchine si aggiornano da sole; report ed esportazioni solo su richiesta
+  setInterval(() => { if (link && (demo || smLoggedIn()) && !$("tab-machines").hidden) refresh(false); }, 2 * 60 * 1000);
 }
 
 start();
