@@ -73,10 +73,25 @@ function renderMachines() {
         const old = off != null && d.version != null && String(off) !== String(d.version);
         return `${esc(d.name)} <span class="${old ? "bad" : "muted"}">v${esc(d.version ?? "?")}${old ? ` (ufficiale v${esc(off)})` : ""}</span>`;
       }).join("<br>") || '<span class="muted">nessuno</span>'}</td>
-      <td class="small">${esc(gnss || "–")}${pos}</td>
+      <td class="small">${esc(gnss || "–")}${pos}${hw(s)}</td>
     </tr>`;
   }).join("") || `<tr><td colspan="6" class="muted">Nessun dispositivo assegnato a questo progetto WorksManager.</td></tr>`;
   renderMap(st);
+}
+
+/** Stato del dispositivo: batteria, temperatura, uso degli automatismi, sensori collegati */
+function hw(s: DeviceStatus): string {
+  const d = s.device;
+  const parts: string[] = [];
+  if (typeof d.batteryPercent === "number") parts.push(`<span class="${d.batteryPercent < 20 ? "bad" : ""}">batteria ${d.batteryPercent}%</span>`);
+  if (typeof d.internalTemp === "number") parts.push(`${d.internalTemp} °C`);
+  // il rapporto non dipende dall'unità di misura dei tempi, che l'API non dichiara
+  if (typeof d.totalAutomaticsTime === "number" && typeof d.totalAppTime === "number" && d.totalAppTime > 0)
+    parts.push(`automatismi ${nf(Math.min(100, (d.totalAutomaticsTime / d.totalAppTime) * 100), 0)}% del tempo`);
+  const conn = (d.connectedDevices ?? []).map((c) => [c.name || c.model, c.location].filter(Boolean).join(" ")).filter(Boolean);
+  const line = parts.join(" · ");
+  return (line ? `<br><span class="muted">${line}</span>` : "") +
+    (conn.length ? `<br><span class="muted" title="${esc(conn.join(", "))}">${conn.length} sensori collegati</span>` : "");
 }
 
 function renderMap(st: DeviceStatus[]) {
@@ -129,6 +144,11 @@ function renderDesigns() {
         <span class="tag ${d.mismatch ? "bad" : d.devices.length ? "good" : ""}">${d.mismatch ? "macchine da aggiornare" : d.devices.length ? "allineato" : "non caricato su nessuna macchina"}</span>
         <span class="muted small">versione ${d.officialFromProject ? "ufficiale" : "più alta in uso"}: <strong>v${esc(d.official)}</strong>${d.status && d.status !== "ACTIVE" ? ` · ${esc(d.status.toLowerCase())}` : ""}</span>
       </div>
+      ${(() => { const pd = projectDesigns.find((x) => x.id === d.id); if (!pd) return "";
+        const failed = /FAIL/i.test(pd.publishStatus ?? "");
+        const busy = /PROGRESS|QUEUED|NOT_STARTED|RETRYING/i.test(pd.publishStatus ?? "");
+        return [pd.designType ? `<span class="muted small">tipo ${esc(pd.designType)}</span>` : "",
+          failed ? `<span class="tag bad">pubblicazione non riuscita</span>` : busy ? `<span class="tag">pubblicazione in corso</span>` : ""].filter(Boolean).join(" "); })()}
       ${d.versionComment || d.lastModifiedAt ? `<p class="muted small">${d.versionComment ? `«${esc(d.versionComment)}»` : ""}${d.lastModifiedAt ? ` · modificato ${relTime(d.lastModifiedAt)}${d.lastModifiedBy ? ` da ${esc(d.lastModifiedBy)}` : ""}` : ""}</p>` : ""}
       ${d.devices.length ? `<ul>${d.devices.map((x) => `<li class="${x.outdated ? "bad" : ""}">${esc(x.label)}: v${esc(x.v)}${x.outdated ? ` → da aggiornare a v${esc(d.official)}` : ""}</li>`).join("")}</ul>` : ""}
     </div>`).join("") : `<p class="muted">Nessun design nel progetto.</p>`;
@@ -186,7 +206,9 @@ function reportCard(type: ReportType, data: PasscountSummary | CompactionSummary
     body = `<div class="cutfill">${CUT_BANDS.map((b, i) => `<div class="cf-row"><span>${b}</span><i class="cf-${i}" style="width:${((p[i] ?? 0) / max) * 100}%"></i><b>${nf(p[i] ?? 0)}%</b></div>`).join("")}</div>`;
   } else {
     const d = data as CompactionSummary;
-    body = `<p><strong>${nf(d.totalAreaCoveredSqMeters, 0)} m²</strong> coperti · valori tra ${nf(d.minPercent)}% e ${nf(d.maxPercent)}% dell'obiettivo</p>` + bar(d.percentLessThanTarget, d.percentEqualsTarget, d.percentGreaterThanTarget);
+    const tg = (d as unknown as { target?: Record<string, unknown> }).target;
+    const tv = tg ? (tg.cmvMachineTarget ?? tg.mdpMachineTarget) : undefined;
+    body = `<p><strong>${nf(d.totalAreaCoveredSqMeters, 0)} m²</strong> coperti${typeof tv === "number" ? ` · obiettivo ${nf(tv)}${tg?.targetVaries ? " (variabile)" : ""}` : ""} · valori tra ${nf(d.minPercent)}% e ${nf(d.maxPercent)}% dell'obiettivo</p>` + bar(d.percentLessThanTarget, d.percentEqualsTarget, d.percentGreaterThanTarget);
   }
   return `<div class="report" data-type="${type}"><h3>${title}</h3>${body}</div>`;
 }
