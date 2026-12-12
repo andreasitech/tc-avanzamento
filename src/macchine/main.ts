@@ -82,7 +82,7 @@ function render() {
       <td>${esc(deviceKind(s.device))}${s.device.appVersion ? ` <span class="muted small">${esc(s.device.appVersion)}</span>` : ""}</td>
       <td class="${f === "old" || f === "none" ? "warn-text" : ""}">${relTime(c?.lastReportedAt)}</td>
       <td>${s.designs.map((d) => `${esc(d.name)}${d.version != null ? ` <span class="muted">v${esc(d.version)}</span>` : ""}`).join("<br>") || '<span class="muted">nessuno</span>'}</td>
-      <td class="small">${c ? `${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}${c.ellipsoidalHeight != null ? `<br><span class="muted">h ${c.ellipsoidalHeight.toFixed(2)} m</span>` : ""}` : `<span class="muted">${esc(s.error ?? "non disponibile")}</span>`}</td>
+      <td class="small">${c && Number.isFinite(c.lat) && Number.isFinite(c.lon) ? `${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}${typeof c.ellipsoidalHeight === "number" ? `<br><span class="muted">h ${c.ellipsoidalHeight.toFixed(2)} m</span>` : ""}` : `<span class="muted">${esc(s.error ?? "posizione non disponibile")}</span>`}</td>
       <td class="small">${esc(c?.correctionSource ?? "")}</td>
     </tr>`;
   }).join("") || `<tr><td colspan="6" class="muted">Nessun dispositivo assegnato a questo progetto WorksManager.</td></tr>`;
