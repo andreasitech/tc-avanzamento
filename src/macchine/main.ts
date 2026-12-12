@@ -16,7 +16,9 @@ function setStatus(msg: string, error = false) {
   $("status").classList.toggle("error", error);
 }
 
-const demo = !isEmbedded() || !smConfigured();
+// solo in locale: ?testlogin prova il flusso di accesso senza Trimble Connect
+const testLogin = location.hostname === "localhost" && new URLSearchParams(location.search).has("testlogin");
+const demo = (!isEmbedded() || !smConfigured()) && !testLogin;
 let files: ProjectFiles | null = null;
 let link: WmLink | null = null;
 let status: DeviceStatus[] = [];
@@ -136,6 +138,7 @@ function zoomTo(id: string) {
 // ---------- flusso ----------
 async function showSetup() {
   $("setup").hidden = false;
+  setStatus("Scegli il progetto WorksManager da collegare a questo cantiere.");
   const sel = $<HTMLSelectElement>("wm-projects");
   sel.innerHTML = "<option>Caricamento dei progetti WorksManager…</option>";
   try {
@@ -197,7 +200,12 @@ async function start() {
   $("refresh").onclick = () => refresh();
   $("change-link").onclick = () => showSetup();
   $("login").onclick = async () => {
-    try { await smLoginPopup(); $("login").hidden = true; await (link ? refresh() : showSetup()); }
+    try {
+      await smLoginPopup();
+      $("login").hidden = true;
+      setStatus("Accesso a WorksManager riuscito.");
+      await (link ? refresh() : showSetup());
+    }
     catch (e) { setStatus(`Accesso non riuscito: ${(e as Error).message}`, true); }
   };
   $("devices").addEventListener("click", (e) => {
@@ -215,7 +223,7 @@ async function start() {
       : "<strong>Dati di esempio.</strong> Fuori da Trimble Connect l'estensione mostra un cantiere dimostrativo.";
     try { link = JSON.parse(localStorage.getItem("tc-macchine-demo-link") ?? "null"); } catch { /* ignora */ }
   }
-  if (isEmbedded()) {
+  if (isEmbedded() && !testLogin) {
     try {
       files = await connectProject();
       $("title").textContent = `Macchine in cantiere – ${files.projectName}`;

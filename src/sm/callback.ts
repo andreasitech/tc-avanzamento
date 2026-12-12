@@ -1,29 +1,40 @@
-// Pagina di ritorno da Trimble ID per l'accesso a WorksManager (vedi auth.ts)
-import { smCompleteLogin } from "./auth";
+// Pagina di ritorno da Trimble ID per l'accesso a WorksManager (vedi auth.ts).
+// - Accesso da popup (estensioni in Trimble Connect): il codice torna alla finestra che ha aperto il login,
+//   che completa l'accesso con i propri dati PKCE.
+// - Accesso con redirect (app dei rapportini): si completa qui e si torna alla pagina di partenza.
+import { smCompleteLogin, smPendingRedirect } from "./auth";
 
 const msg = document.getElementById("msg")!;
-const tell = (ok: boolean, error?: string) => {
-  try { window.opener?.postMessage({ type: "tc-sitemgmt", ok, error }, location.origin); } catch { /* finestra chiusa */ }
-};
+const url = new URL(location.href);
+const state = url.searchParams.get("state");
+const code = url.searchParams.get("code");
+const error = url.searchParams.get("error_description") ?? url.searchParams.get("error");
 
-smCompleteLogin().then(({ mode, returnTo }) => {
-  if (mode === "popup" && window.opener) {
-    tell(true);
-    msg.textContent = "Accesso completato. Puoi chiudere questa finestra.";
-    setTimeout(() => window.close(), 400);
-  } else {
-    msg.textContent = "Accesso completato, ritorno all'app…";
-    location.replace(returnTo || "../tc-rapportini/");
-  }
-}).catch((e: Error & { back?: { mode: string; returnTo: string } | null }) => {
-  tell(false, e.message);
+function fail(text: string, back?: string) {
   msg.className = "error";
-  msg.innerHTML = "";
-  msg.append(`Accesso a WorksManager non riuscito: ${e.message}`);
-  if (e.back?.mode === "redirect" && e.back.returnTo) {
+  msg.textContent = `Accesso a WorksManager non riuscito: ${text}`;
+  if (back) {
     const a = document.createElement("a");
-    a.href = e.back.returnTo;
+    a.href = back;
     a.textContent = "Torna all'app";
     msg.append(document.createElement("br"), a);
   }
-});
+}
+
+if (smPendingRedirect(state)) {
+  smCompleteLogin().then(({ returnTo }) => {
+    msg.textContent = "Accesso completato, ritorno all'app…";
+    location.replace(returnTo || "../tc-rapportini/");
+  }).catch((e: Error & { back?: { returnTo: string } | null }) => fail(e.message, e.back?.returnTo));
+} else if (window.opener && state?.startsWith("p.")) {
+  window.opener.postMessage({ type: "tc-sitemgmt-code", state, code, error }, location.origin);
+  if (error) fail(error);
+  else {
+    msg.textContent = "Accesso completato. Questa finestra si chiude da sola.";
+    setTimeout(() => window.close(), 600);
+  }
+} else if (error) {
+  fail(error);
+} else {
+  fail("la finestra di accesso ha perso il collegamento con Trimble Connect. Chiudi questa finestra e riprova; se si ripete, segnalalo.");
+}
