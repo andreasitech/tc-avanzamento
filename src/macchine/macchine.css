@@ -38,3 +38,4 @@ button.secondary { background: #fff; color: var(--accent); }
 .update-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: #fff1d6; border: 1px solid #e2a400; color: #6b4600; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
 .update-bar[hidden] { display: none; }
 #devices th, #devices th:nth-child(n+2) { text-align: left; }
+.notice { background: #fff8e6; border-color: #e2a400; font-size: 13px; }

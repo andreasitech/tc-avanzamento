@@ -5,7 +5,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { isEmbedded } from "../data";
 import { smConfigured, smLoggedIn, smLoginPopup, smLogout } from "../sm/auth";
-import { deviceKind, deviceLabel, projectStatus, sm, type DeviceStatus, type SmProject } from "../sm/api";
+import { deviceKind, deviceLabel, projectStatus, sm, statusLabel, type DeviceStatus, type SmProject } from "../sm/api";
 import { demoProjects, demoStatus } from "../sm/demo";
 import { connectProject, type ProjectFiles, type WmLink } from "./tcfile";
 
@@ -48,7 +48,7 @@ function designCheck(st: DeviceStatus[]) {
   for (const s of st) for (const d of s.designs) {
     const v = d.version == null ? "?" : String(d.version);
     const m = byName.get(d.name) ?? new Map<string, string[]>();
-    m.set(v, [...(m.get(v) ?? []), deviceLabel(s.device)]);
+    m.set(v, [...(m.get(v) ?? []), statusLabel(s)]);
     byName.set(d.name, m);
   }
   return [...byName].map(([name, versions]) => {
@@ -78,7 +78,7 @@ function render() {
     const f = freshness(s.coords?.lastReportedAt);
     const c = s.coords;
     return `<tr data-id="${esc(s.device.id)}" class="clickable">
-      <td><i class="pin ${f}"></i>${esc(deviceLabel(s.device))}</td>
+      <td><i class="pin ${f}"></i>${esc(statusLabel(s))}${statusLabel(s) !== deviceLabel(s.device) ? `<br><span class="muted small">${esc(deviceLabel(s.device))}</span>` : ""}${s.machine?.type ? `<br><span class="muted small">${esc(s.machine.type)}</span>` : ""}</td>
       <td>${esc(deviceKind(s.device))}${s.device.appVersion ? ` <span class="muted small">${esc(s.device.appVersion)}</span>` : ""}</td>
       <td class="${f === "old" || f === "none" ? "warn-text" : ""}">${relTime(c?.lastReportedAt)}</td>
       <td>${s.designs.map((d) => `${esc(d.name)}${d.version != null ? ` <span class="muted">v${esc(d.version)}</span>` : ""}`).join("<br>") || '<span class="muted">nessuno</span>'}</td>
@@ -99,6 +99,10 @@ function render() {
 }
 
 function renderMap(st: DeviceStatus[]) {
+  const withPos = st.filter((s) => s.coords && Number.isFinite(s.coords.lat) && Number.isFinite(s.coords.lon));
+  $("map-card").hidden = !withPos.length;
+  $("no-map").hidden = !!withPos.length || !st.length;
+  if (!withPos.length) return;
   if (!map) {
     map = L.map("map", { zoomControl: true, attributionControl: true });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -113,10 +117,10 @@ function renderMap(st: DeviceStatus[]) {
     if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
     const f = freshness(c.lastReportedAt);
     const m = L.marker([c.lat, c.lon], {
-      icon: L.divIcon({ className: "", html: `<div class="map-pin ${f}"><span>${esc(deviceLabel(s.device))}</span></div>`, iconSize: [0, 0] }),
-      title: deviceLabel(s.device),
+      icon: L.divIcon({ className: "", html: `<div class="map-pin ${f}"><span>${esc(statusLabel(s))}</span></div>`, iconSize: [0, 0] }),
+      title: statusLabel(s),
     });
-    m.bindPopup(`<strong>${esc(deviceLabel(s.device))}</strong><br>${esc(deviceKind(s.device))}<br>Ultima trasmissione: ${relTime(c.lastReportedAt)}` +
+    m.bindPopup(`<strong>${esc(statusLabel(s))}</strong><br>${esc(deviceKind(s.device))}<br>Ultima trasmissione: ${relTime(c.lastReportedAt)}` +
       (s.designs.length ? `<br>Design: ${s.designs.map((d) => `${esc(d.name)} v${esc(d.version ?? "?")}`).join(", ")}` : ""));
     m.addTo(layer!);
     pts.push([c.lat, c.lon]);
@@ -129,9 +133,9 @@ function renderMap(st: DeviceStatus[]) {
 
 function zoomTo(id: string) {
   const s = status.find((x) => x.device.id === id);
-  if (!s?.coords || !map) return;
+  if (!s?.coords || !Number.isFinite(s.coords.lat) || !map) return;
   map.setView([s.coords.lat, s.coords.lon], 18);
-  layer?.eachLayer((l) => { const m = l as L.Marker; if (m.options.title === deviceLabel(s.device)) m.openPopup(); });
+  layer?.eachLayer((l) => { const m = l as L.Marker; if (m.options.title === statusLabel(s)) m.openPopup(); });
   $("map").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 

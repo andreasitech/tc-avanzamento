@@ -37,7 +37,11 @@
     <section class="kpis" id="kpis"></section>
 
     <section class="grid">
-      <article class="card wide">
+      <article class="card wide notice" id="no-map" hidden>
+        <strong>Posizioni non disponibili.</strong> WorksManager risponde con l'ora dell'ultima trasmissione ma senza latitudine e longitudine, quindi la mappa non si può disegnare. Le guide dell'API prevedono le coordinate: potrebbe trattarsi di un permesso da richiedere a Trimble per questo account.
+      </article>
+
+      <article class="card wide" id="map-card">
         <h2>Ultima posizione trasmessa <span class="hint" id="map-hint"></span></h2>
         <div id="map" class="map"></div>
         <div class="legend">
@@ -58,7 +62,7 @@
           <thead><tr><th>Dispositivo</th><th>Tipo</th><th>Ultima trasmissione</th><th>Design</th><th>Posizione</th><th>Correzione</th></tr></thead>
           <tbody></tbody>
         </table>
-        <p class="muted small">L'API di WorksManager fornisce solo l'ultima posizione trasmessa da ogni dispositivo: non lo storico dei percorsi né le ore di lavoro.</p>
+        <p class="muted small">L'API di WorksManager fornisce solo l'ultima trasmissione di ogni dispositivo: non lo storico né le ore di lavoro.</p>
       </article>
     </section>
 
